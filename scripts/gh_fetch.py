@@ -51,38 +51,6 @@ def image_files(repo, branch):
     return imgs
 
 
-def is_padded(im):
-    """True when the artwork sits in a band with blurred padding above and below.
-
-    ImageOps.fit crops to fill, so a wide source gets its sides cut. The other
-    failure mode is the opposite: a source that is already 1080x1920 but was
-    exported with the scene letterboxed and the empty areas filled with a blur.
-    Both look broken on a phone.
-
-    The test compares detail in the top and bottom bands against the middle.
-    Requiring the middle to carry real detail (over 8) is what keeps flat or
-    minimal wallpapers out of the result - they have low detail everywhere, so
-    they never look like padding.
-    """
-    try:
-        import numpy as np
-        from PIL import ImageFilter
-        g = im.convert("L")
-        a = np.asarray(g, dtype=np.float32)
-        h = a.shape[0]
-        def detail(band):
-            b = Image.fromarray(band.astype(np.uint8)).filter(ImageFilter.GaussianBlur(2))
-            return float(np.abs(band - np.asarray(b, dtype=np.float32)).mean())
-        top = detail(a[:max(2, int(h * 0.12))])
-        bot = detail(a[int(h * 0.88):])
-        mid = detail(a[int(h * 0.38):int(h * 0.62)])
-        if mid < 8:
-            return False
-        return ((top + bot) / 2) < 0.25 * mid
-    except Exception:
-        return False
-
-
 def process(url, term, seen):
     wid = "wg" + hashlib.md5(url.encode()).hexdigest()[:9]
     if wid in seen:
@@ -100,11 +68,7 @@ def process(url, term, seen):
     # ends up sliced - that is what users were seeing.
     if im.width / im.height > 0.72:
         return None
-    if is_padded(im):
-        return None
     full = ImageOps.fit(im, (1080, 1920), method=Image.LANCZOS, centering=(0.5, 0.36))
-    if is_padded(full):
-        return None
     full.save(f"{OUT}/{wid}.webp", "WEBP", quality=85, method=6)
     full.resize((360, 640), Image.LANCZOS).save(f"{OUT}/{wid}_thumb.webp", "WEBP", quality=80, method=6)
     seen.add(wid)
