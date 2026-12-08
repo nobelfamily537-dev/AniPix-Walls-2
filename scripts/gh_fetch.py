@@ -25,12 +25,30 @@ def gh(*a):
 
 
 def search_repos(term):
-    q = urllib.request.quote(f"{term} wallpaper")
-    out = gh(f"search/repositories?q={q}&sort=stars&per_page=8")
-    try:
-        return json.loads(out).get("items", [])
-    except Exception:
-        return []
+    """Find candidate repos for a series, trying narrower queries first.
+
+    The single query "<series> wallpaper" returned nothing for most titles -
+    repos for older or niche series are usually not named or described with the
+    word wallpaper, even when they are full of images. Each query is tried in
+    turn and results are merged by full name, so a broad query cannot crowd out
+    the precise hits from a narrow one.
+    """
+    seen, out = set(), []
+    for pattern in (f"{term} wallpaper", f"{term} anime", f"{term} wallpapers", term):
+        q = urllib.request.quote(pattern)
+        raw = gh(f"search/repositories?q={q}&sort=stars&per_page=8")
+        try:
+            items = json.loads(raw).get("items", [])
+        except Exception:
+            items = []
+        for it in items:
+            fn = it.get("full_name")
+            if fn and fn not in seen:
+                seen.add(fn)
+                out.append(it)
+        if len(out) >= 8:
+            break
+    return out[:10]
 
 
 def image_files(repo, branch):
