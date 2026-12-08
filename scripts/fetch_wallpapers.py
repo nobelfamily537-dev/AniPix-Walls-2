@@ -42,7 +42,11 @@ BAD_TAG = re.compile(r"\b(?:text|watermark|logo|signature|scan|sketch|monochrome
 
 def search(term, atleast):
     params = {"q": term, "categories": "010", "purity": "100",
-              "sorting": "relevance", "order": "desc", "page": "1"}
+              "sorting": "relevance", "order": "desc", "page": "1",
+              # Wallhaven filters on orientation server side. Without this the
+              # results are mostly desktop wallpapers, and cropping a 16:9 image
+              # to 9:16 slices a third of the artwork away.
+              "ratios": "portrait"}
     if atleast:
         params["atleast"] = atleast
     r = requests.get(API, params=params, headers=UA, timeout=60)
@@ -61,6 +65,10 @@ def process(item, term):
         return None
     im = Image.open(io.BytesIO(resp.content)).convert("RGB")
     if im.width < 700 or im.height < 1000:
+        return None
+    # Even with ratios=portrait, check it here: ImageOps.fit crops to fill, and
+    # anything wider than 0.72 loses too much of its width to look right.
+    if im.width / im.height > 0.72:
         return None
 
     full = ImageOps.fit(im, (1080, 1920), method=Image.LANCZOS, centering=(0.5, 0.36))
